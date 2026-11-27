@@ -1,0 +1,37 @@
+{
+    "geode": "6.0.0",
+    "gd": {
+        "android": "2.2091"
+    },
+    "id": "aalezz.fake-rewards",
+    "name": "Fake Rewards",
+    "version": "v1.0.0",
+    "developer": "aalezz",
+    "description": "Estrellas y orbes falsos (solo visual) en niveles unrated.",
+    "settings": {
+        "stars": {
+            "type": "int",
+            "name": "Estrellas falsas",
+            "description": "Estrellas (o lunas) al completar un nivel unrated.",
+            "default": 10,
+            "min": 1,
+            "max": 10
+        },
+        "death-orbs": {
+            "type": "bool",
+            "name": "Orbes al morir",
+            "default": true
+        },
+        "orbs": {
+            "type": "int",
+            "name": "Orbes maximos",
+            "description": "En niveles clasicos se escala segun el porcentaje.",
+            "default": 500,
+            "min": 1,
+            "max": 10000
+        }
+    },
+    "dependencies": {
+        "hiimjustin000.fake_rate": ">=v1.4.20"
+    }
+}
