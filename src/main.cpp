@@ -85,7 +85,7 @@ class $modify(FakeRewardsLayer, PlayLayer) {
         if (this->canFake() && Mod::get()->getSettingValue<bool>("new-best-orbs")) {
             int fake = this->claimOrbs(this->getCurrentPercentInt());
             if (fake > 0) {
-                newReward = true;
+                newReward = false; // titulo "New Best", no "New Reward"
                 orbs = fake;
             }
         }
@@ -112,17 +112,17 @@ class $modify(FakeEndLayer, EndLevelLayer) {
     void addRewardText(int amount, char const* frame, float y, float textScale, float iconScale) {
         auto win = CCDirector::get()->getWinSize();
         auto node = CCNode::create();
-        node->setPosition({ win.width / 2.f + 125.f, win.height / 2.f + y });
+        // El nodo queda centrado en el icono
+        node->setPosition({ win.width / 2.f + 136.f, win.height / 2.f + y });
 
         auto text = fmt::format("+{}", amount);
         auto label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
         label->setAnchorPoint({ 1.f, .5f });
-        label->setPosition({ 2.f, 0.f });
+        label->setPosition({ -24.f, 0.f });
         label->setScale(textScale);
         node->addChild(label);
 
         if (auto icon = CCSprite::createWithSpriteFrameName(frame)) {
-            icon->setPosition({ 19.f, 0.f });
             icon->setScale(iconScale);
             node->addChild(icon);
         }
@@ -155,11 +155,11 @@ class $modify(FakeEndLayer, EndLevelLayer) {
             this->addRewardText(
                 amount,
                 platformer ? "GJ_bigMoon_001.png" : "GJ_bigStar_001.png",
-                21.f, .7f, .8f
+                28.f, .7f, .75f
             );
         }
         if (m_fields->orbs > 0) {
-            this->addRewardText(m_fields->orbs, "currencyOrbIcon_001.png", -19.f, .55f, 1.f);
+            this->addRewardText(m_fields->orbs, "currencyOrbIcon_001.png", -10.f, .5f, 1.f);
         }
 
         this->runAction(CCSequence::create(
@@ -176,7 +176,7 @@ class $modify(FakeEndLayer, EndLevelLayer) {
             m_fields->orbs, m_fields->stars, m_fields->moons, 0,
             static_cast<CurrencySpriteType>(0), 0,
             static_cast<CurrencySpriteType>(0), 0,
-            ccp(win.width / 2.f + 125.f, win.height / 2.f),
+            ccp(win.width / 2.f + 136.f, win.height / 2.f + 28.f),
             static_cast<CurrencyRewardType>(0),
             0.f, 1.f
         );
