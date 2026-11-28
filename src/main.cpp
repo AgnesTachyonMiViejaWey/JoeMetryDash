@@ -3,6 +3,7 @@
 #include <Geode/modify/EndLevelLayer.hpp>
 #include <Geode/binding/CurrencyRewardLayer.hpp>
 #include <Geode/binding/GameStatsManager.hpp>
+#include <Geode/binding/FMODAudioEngine.hpp>
 
 using namespace geode::prelude;
 
@@ -113,7 +114,7 @@ class $modify(FakeEndLayer, EndLevelLayer) {
         auto win = CCDirector::get()->getWinSize();
         auto node = CCNode::create();
         // El nodo queda centrado en el icono
-        node->setPosition({ win.width / 2.f + 136.f, win.height / 2.f + y });
+        node->setPosition({ win.width / 2.f + 138.f, win.height / 2.f + y });
 
         auto text = fmt::format("+{}", amount);
         auto label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
@@ -127,11 +128,38 @@ class $modify(FakeEndLayer, EndLevelLayer) {
             node->addChild(icon);
         }
 
-        node->setScale(0.f);
         m_mainLayer->addChild(node, 20);
+
+        // Entra grande y transparente y cae a su sitio
+        node->setScale(3.f);
         node->runAction(CCSequence::create(
             CCDelayTime::create(.8f),
-            CCEaseBounceOut::create(CCScaleTo::create(.5f, 1.f)),
+            CCEaseIn::create(CCScaleTo::create(.2f, 1.f), 2.f),
+            nullptr
+        ));
+        for (auto child : CCArrayExt<CCNode*>(node->getChildren())) {
+            // CCLabelBMFont y CCSprite aceptan opacidad
+            if (auto rgba = typeinfo_cast<CCRGBAProtocol*>(child)) {
+                rgba->setOpacity(0);
+                child->runAction(CCSequence::create(
+                    CCDelayTime::create(.8f),
+                    CCFadeTo::create(.2f, 255),
+                    nullptr
+                ));
+            }
+        }
+    }
+
+    // Destello redondo en el momento del golpe
+    void addFlash(CCPoint position, float radius, ccColor4F color) {
+        auto flash = CCDrawNode::create();
+        flash->drawDot({ 0.f, 0.f }, radius, color);
+        flash->setPosition(position);
+        flash->setScale(.3f);
+        this->addChild(flash, 90);
+        flash->runAction(CCSequence::create(
+            CCEaseOut::create(CCScaleTo::create(.25f, 1.f), 2.f),
+            CCRemoveSelf::create(),
             nullptr
         ));
     }
@@ -159,11 +187,11 @@ class $modify(FakeEndLayer, EndLevelLayer) {
             );
         }
         if (m_fields->orbs > 0) {
-            this->addRewardText(m_fields->orbs, "currencyOrbIcon_001.png", -10.f, .5f, 1.f);
+            this->addRewardText(m_fields->orbs, "currencyOrbIcon_001.png", -12.f, .5f, 1.f);
         }
 
         this->runAction(CCSequence::create(
-            CCDelayTime::create(1.2f),
+            CCDelayTime::create(1.f), // justo cuando cae el texto
             CCCallFunc::create(this, callfunc_selector(FakeEndLayer::showFakeCurrency)),
             nullptr
         ));
@@ -172,26 +200,23 @@ class $modify(FakeEndLayer, EndLevelLayer) {
     // Contadores arriba a la derecha y particulas. No toca el guardado
     void showFakeCurrency() {
         auto win = CCDirector::get()->getWinSize();
+        auto origin = ccp(win.width / 2.f + 138.f, win.height / 2.f + 8.f);
+
+        FMODAudioEngine::sharedEngine()->playEffect("highscoreGet02.ogg");
+        this->addFlash(origin + ccp(0.f, 20.f), 45.f, { 1.f, .9f, .2f, .35f });
+        if (m_fields->orbs > 0) {
+            this->addFlash(origin - ccp(0.f, 20.f), 55.f, { .2f, .9f, 1.f, .3f });
+        }
+
+        // No tocar los campos internos de esta capa: causaba el crash
         auto layer = CurrencyRewardLayer::create(
             m_fields->orbs, m_fields->stars, m_fields->moons, 0,
             static_cast<CurrencySpriteType>(0), 0,
             static_cast<CurrencySpriteType>(0), 0,
-            ccp(win.width / 2.f + 136.f, win.height / 2.f + 28.f),
+            origin,
             static_cast<CurrencyRewardType>(0),
             0.f, 1.f
         );
-        if (!layer) return;
-
-        // Para que el contador termine en total + premio
-        layer->m_orbs += m_fields->orbs;
-        layer->m_stars += m_fields->stars;
-        layer->m_moons += m_fields->moons;
-        auto refresh = [](CCLabelBMFont* label, int value) {
-            if (label) label->setString(fmt::to_string(value).c_str());
-        };
-        refresh(layer->m_orbsLabel, layer->m_orbs);
-        refresh(layer->m_starsLabel, layer->m_stars);
-        refresh(layer->m_moonsLabel, layer->m_moons);
-        this->addChild(layer, 100);
+        if (layer) this->addChild(layer, 100);
     }
 };
