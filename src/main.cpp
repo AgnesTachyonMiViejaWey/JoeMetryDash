@@ -150,20 +150,6 @@ class $modify(FakeEndLayer, EndLevelLayer) {
         }
     }
 
-    // Destello redondo en el momento del golpe
-    void addFlash(CCPoint position, float radius, ccColor4F color) {
-        auto flash = CCDrawNode::create();
-        flash->drawDot({ 0.f, 0.f }, radius, color);
-        flash->setPosition(position);
-        flash->setScale(.3f);
-        this->addChild(flash, 90);
-        flash->runAction(CCSequence::create(
-            CCEaseOut::create(CCScaleTo::create(.25f, 1.f), 2.f),
-            CCRemoveSelf::create(),
-            nullptr
-        ));
-    }
-
     void customSetup() {
         EndLevelLayer::customSetup();
 
@@ -203,10 +189,6 @@ class $modify(FakeEndLayer, EndLevelLayer) {
         auto origin = ccp(win.width / 2.f + 138.f, win.height / 2.f + 8.f);
 
         FMODAudioEngine::sharedEngine()->playEffect("highscoreGet02.ogg");
-        this->addFlash(origin + ccp(0.f, 20.f), 45.f, { 1.f, .9f, .2f, .35f });
-        if (m_fields->orbs > 0) {
-            this->addFlash(origin - ccp(0.f, 20.f), 55.f, { .2f, .9f, 1.f, .3f });
-        }
 
         // No tocar los campos internos de esta capa: causaba el crash
         auto layer = CurrencyRewardLayer::create(
