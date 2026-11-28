@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/EndLevelLayer.hpp>
 #include <Geode/binding/CurrencyRewardLayer.hpp>
 #include <Geode/binding/GameStatsManager.hpp>
 
@@ -24,8 +25,9 @@ static int getFakeStars(int levelID) {
 class $modify(FakeRewardsLayer, PlayLayer) {
     struct Fields {
         int fakeStars = 0;
-        int previousBest = 0;
-        bool completeShown = false;
+        // Premio de la ultima vez que se completo el nivel
+        int endOrbs = 0;
+        int endStars = 0;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -39,6 +41,7 @@ class $modify(FakeRewardsLayer, PlayLayer) {
 
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         m_fields->fakeStars = stars;
+        log::info("Nivel {}: {} estrellas en Fake Rate", level->m_levelID.value(), stars);
         return true;
     }
 
@@ -59,17 +62,28 @@ class $modify(FakeRewardsLayer, PlayLayer) {
         return base * percent * 8 / 1000; // 80% proporcional
     }
 
-    void destroyPlayer(PlayerObject* player, GameObject* object) {
-        // Guardar el record antes de que el juego lo actualice
-        if (m_level) m_fields->previousBest = m_level->m_normalPercent.value();
-        PlayLayer::destroyPlayer(player, object);
+    // Entrega los orbes que faltan hasta ese porcentaje y los marca como reclamados
+    int claimOrbs(int percent) {
+        auto key = fmt::format("claimed-orbs-{}", m_level->m_levelID.value());
+        int claimed = Mod::get()->getSavedValue<int>(key);
+        int reward = this->orbsAt(percent) - claimed;
+        if (reward <= 0) return 0;
+        Mod::get()->setSavedValue<int>(key, claimed + reward);
+        return reward;
+    }
+
+    // Las estrellas se entregan una sola vez, como en un rate real
+    int claimStars() {
+        auto key = fmt::format("claimed-stars-{}", m_level->m_levelID.value());
+        if (Mod::get()->getSavedValue<bool>(key)) return 0;
+        Mod::get()->setSavedValue<bool>(key, true);
+        return m_fields->fakeStars;
     }
 
     // El juego solo llama esto cuando hay new best
     void showNewBest(bool newReward, int orbs, int diamonds, bool demonKey, bool noRetry, bool noTitle) {
         if (this->canFake() && Mod::get()->getSettingValue<bool>("new-best-orbs")) {
-            int fake = this->orbsAt(this->getCurrentPercentInt())
-                - this->orbsAt(m_fields->previousBest);
+            int fake = this->claimOrbs(this->getCurrentPercentInt());
             if (fake > 0) {
                 newReward = true;
                 orbs = fake;
@@ -79,41 +93,105 @@ class $modify(FakeRewardsLayer, PlayLayer) {
     }
 
     void levelComplete() {
+        // Calcular el premio antes de que se cree la pantalla final
+        bool fake = this->canFake();
+        m_fields->endOrbs = fake ? this->claimOrbs(100) : 0;
+        m_fields->endStars = fake ? this->claimStars() : 0;
         PlayLayer::levelComplete();
+    }
+};
 
-        if (m_fields->completeShown || !this->canFake()) return;
-        m_fields->completeShown = true;
+class $modify(FakeEndLayer, EndLevelLayer) {
+    struct Fields {
+        int orbs = 0;
+        int stars = 0;
+        int moons = 0;
+    };
 
-        int amount = m_fields->fakeStars;
-        bool platformer = m_level->isPlatformer();
-        int stars = platformer ? 0 : amount;
-        int moons = platformer ? amount : 0;
+    // "+N" con su icono, igual que en un nivel con rate real
+    void addRewardText(int amount, char const* frame, float y, float textScale, float iconScale) {
+        auto win = CCDirector::get()->getWinSize();
+        auto node = CCNode::create();
+        node->setPosition({ win.width / 2.f + 125.f, win.height / 2.f + y });
 
+        auto text = fmt::format("+{}", amount);
+        auto label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
+        label->setAnchorPoint({ 1.f, .5f });
+        label->setPosition({ 2.f, 0.f });
+        label->setScale(textScale);
+        node->addChild(label);
+
+        if (auto icon = CCSprite::createWithSpriteFrameName(frame)) {
+            icon->setPosition({ 19.f, 0.f });
+            icon->setScale(iconScale);
+            node->addChild(icon);
+        }
+
+        node->setScale(0.f);
+        m_mainLayer->addChild(node, 20);
+        node->runAction(CCSequence::create(
+            CCDelayTime::create(.8f),
+            CCEaseBounceOut::create(CCScaleTo::create(.5f, 1.f)),
+            nullptr
+        ));
+    }
+
+    void customSetup() {
+        EndLevelLayer::customSetup();
+
+        auto play = static_cast<FakeRewardsLayer*>(m_playLayer);
+        if (!play || !play->canFake()) return;
+
+        int amount = play->m_fields->endStars;
+        bool platformer = play->m_level->isPlatformer();
+        m_fields->stars = platformer ? 0 : amount;
+        m_fields->moons = platformer ? amount : 0;
+        m_fields->orbs = play->m_fields->endOrbs;
+
+        // Ya estaba todo reclamado: pantalla normal
+        if (amount <= 0 && m_fields->orbs <= 0) return;
+
+        if (amount > 0) {
+            this->addRewardText(
+                amount,
+                platformer ? "GJ_bigMoon_001.png" : "GJ_bigStar_001.png",
+                21.f, .7f, .8f
+            );
+        }
+        if (m_fields->orbs > 0) {
+            this->addRewardText(m_fields->orbs, "currencyOrbIcon_001.png", -19.f, .55f, 1.f);
+        }
+
+        this->runAction(CCSequence::create(
+            CCDelayTime::create(1.2f),
+            CCCallFunc::create(this, callfunc_selector(FakeEndLayer::showFakeCurrency)),
+            nullptr
+        ));
+    }
+
+    // Contadores arriba a la derecha y particulas. No toca el guardado
+    void showFakeCurrency() {
         auto win = CCDirector::get()->getWinSize();
         auto layer = CurrencyRewardLayer::create(
-            0, stars, moons, 0,
+            m_fields->orbs, m_fields->stars, m_fields->moons, 0,
             static_cast<CurrencySpriteType>(0), 0,
             static_cast<CurrencySpriteType>(0), 0,
-            ccp(win.width / 2.f, win.height / 2.f),
+            ccp(win.width / 2.f + 125.f, win.height / 2.f),
             static_cast<CurrencyRewardType>(0),
             0.f, 1.f
         );
         if (!layer) return;
 
         // Para que el contador termine en total + premio
-        layer->m_stars += stars;
-        layer->m_moons += moons;
-        if (layer->m_starsLabel) {
-            layer->m_starsLabel->setString(fmt::to_string(layer->m_stars).c_str());
-        }
-        if (layer->m_moonsLabel) {
-            layer->m_moonsLabel->setString(fmt::to_string(layer->m_moons).c_str());
-        }
-        this->addChild(layer, 1000);
-    }
-
-    void resetLevel() {
-        PlayLayer::resetLevel();
-        m_fields->completeShown = false;
+        layer->m_orbs += m_fields->orbs;
+        layer->m_stars += m_fields->stars;
+        layer->m_moons += m_fields->moons;
+        auto refresh = [](CCLabelBMFont* label, int value) {
+            if (label) label->setString(fmt::to_string(value).c_str());
+        };
+        refresh(layer->m_orbsLabel, layer->m_orbs);
+        refresh(layer->m_starsLabel, layer->m_stars);
+        refresh(layer->m_moonsLabel, layer->m_moons);
+        this->addChild(layer, 100);
     }
 };
