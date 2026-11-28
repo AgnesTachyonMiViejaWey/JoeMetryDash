@@ -5,30 +5,14 @@
     },
     "id": "aalezz.fake-rewards",
     "name": "Fake Rewards",
-    "version": "v1.0.0",
+    "version": "v1.1.0",
     "developer": "aalezz",
     "description": "Estrellas y orbes falsos (solo visual) en niveles unrated.",
     "settings": {
-        "stars": {
-            "type": "int",
-            "name": "Estrellas falsas",
-            "description": "Estrellas (o lunas) al completar un nivel unrated.",
-            "default": 10,
-            "min": 1,
-            "max": 10
-        },
-        "death-orbs": {
+        "new-best-orbs": {
             "type": "bool",
-            "name": "Orbes al morir",
+            "name": "Orbes en New Best",
             "default": true
-        },
-        "orbs": {
-            "type": "int",
-            "name": "Orbes maximos",
-            "description": "En niveles clasicos se escala segun el porcentaje.",
-            "default": 500,
-            "min": 1,
-            "max": 10000
         }
     },
     "dependencies": {
