@@ -1,9 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/EndLevelLayer.hpp>
-#include <Geode/binding/CurrencyRewardLayer.hpp>
 #include <Geode/binding/GameStatsManager.hpp>
-#include <Geode/binding/FMODAudioEngine.hpp>
 
 using namespace geode::prelude;
 
@@ -103,102 +101,30 @@ class $modify(FakeRewardsLayer, PlayLayer) {
 };
 
 class $modify(FakeEndLayer, EndLevelLayer) {
-    struct Fields {
-        int orbs = 0;
-        int stars = 0;
-        int moons = 0;
-    };
-
-    // "+N" con su icono, igual que en un nivel con rate real
-    void addRewardText(int amount, char const* frame, float y, float textScale, float iconScale) {
-        auto win = CCDirector::get()->getWinSize();
-        auto node = CCNode::create();
-        // El nodo queda centrado en el icono
-        node->setPosition({ win.width / 2.f + 138.f, win.height / 2.f + y });
-
-        auto text = fmt::format("+{}", amount);
-        auto label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
-        label->setAnchorPoint({ 1.f, .5f });
-        label->setPosition({ -24.f, 0.f });
-        label->setScale(textScale);
-        node->addChild(label);
-
-        if (auto icon = CCSprite::createWithSpriteFrameName(frame)) {
-            icon->setScale(iconScale);
-            node->addChild(icon);
-        }
-
-        m_mainLayer->addChild(node, 20);
-
-        // Entra grande y transparente y cae a su sitio
-        node->setScale(3.f);
-        node->runAction(CCSequence::create(
-            CCDelayTime::create(.8f),
-            CCEaseIn::create(CCScaleTo::create(.2f, 1.f), 2.f),
-            nullptr
-        ));
-        for (auto child : CCArrayExt<CCNode*>(node->getChildren())) {
-            // CCLabelBMFont y CCSprite aceptan opacidad
-            if (auto rgba = typeinfo_cast<CCRGBAProtocol*>(child)) {
-                rgba->setOpacity(0);
-                child->runAction(CCSequence::create(
-                    CCDelayTime::create(.8f),
-                    CCFadeTo::create(.2f, 255),
-                    nullptr
-                ));
-            }
-        }
-    }
-
+    // El juego dibuja la pantalla (estrellas, orbes, animacion y sonido).
+    // Solo le prestamos los valores falsos mientras la arma y los devolvemos.
     void customSetup() {
+        auto play = static_cast<FakeRewardsLayer*>(m_playLayer);
+        if (!play || !play->canFake()) return EndLevelLayer::customSetup();
+
+        int stars = play->m_fields->endStars;
+        int orbs = play->m_fields->endOrbs;
+        // Ya estaba todo reclamado: pantalla normal
+        if (stars <= 0 && orbs <= 0) return EndLevelLayer::customSetup();
+
+        auto level = play->m_level;
+        int oldStars = level->m_stars.value();
+        bool oldEndStars = play->m_endLayerStars;
+        int oldOrbs = play->m_orbs;
+
+        level->m_stars = stars;
+        play->m_endLayerStars = stars > 0;
+        play->m_orbs = orbs;
+
         EndLevelLayer::customSetup();
 
-        auto play = static_cast<FakeRewardsLayer*>(m_playLayer);
-        if (!play || !play->canFake()) return;
-
-        int amount = play->m_fields->endStars;
-        bool platformer = play->m_level->isPlatformer();
-        m_fields->stars = platformer ? 0 : amount;
-        m_fields->moons = platformer ? amount : 0;
-        m_fields->orbs = play->m_fields->endOrbs;
-
-        // Ya estaba todo reclamado: pantalla normal
-        if (amount <= 0 && m_fields->orbs <= 0) return;
-
-        if (amount > 0) {
-            this->addRewardText(
-                amount,
-                platformer ? "GJ_bigMoon_001.png" : "GJ_bigStar_001.png",
-                28.f, .7f, .75f
-            );
-        }
-        if (m_fields->orbs > 0) {
-            this->addRewardText(m_fields->orbs, "currencyOrbIcon_001.png", -12.f, .5f, 1.f);
-        }
-
-        this->runAction(CCSequence::create(
-            CCDelayTime::create(1.f), // justo cuando cae el texto
-            CCCallFunc::create(this, callfunc_selector(FakeEndLayer::showFakeCurrency)),
-            nullptr
-        ));
-    }
-
-    // Contadores arriba a la derecha y particulas. No toca el guardado
-    void showFakeCurrency() {
-        auto win = CCDirector::get()->getWinSize();
-        auto origin = ccp(win.width / 2.f + 138.f, win.height / 2.f + 8.f);
-
-        FMODAudioEngine::sharedEngine()->playEffect("highscoreGet02.ogg");
-
-        // No tocar los campos internos de esta capa: causaba el crash
-        auto layer = CurrencyRewardLayer::create(
-            m_fields->orbs, m_fields->stars, m_fields->moons, 0,
-            static_cast<CurrencySpriteType>(0), 0,
-            static_cast<CurrencySpriteType>(0), 0,
-            origin,
-            static_cast<CurrencyRewardType>(0),
-            0.f, 1.f
-        );
-        if (layer) this->addChild(layer, 100);
+        level->m_stars = oldStars;
+        play->m_endLayerStars = oldEndStars;
+        play->m_orbs = oldOrbs;
     }
 };
